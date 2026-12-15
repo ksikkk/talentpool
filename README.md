@@ -513,3 +513,24 @@ notepad .\followup_mail.local.json
 - 변경된 화면에서 **Ctrl+F5**로 강력 새로고침하세요.
 
 적용: `git pull origin main`, `python -m unittest discover -p "test_*.py" -v`, `python app.py`.
+
+
+## 인재 영구 삭제 (Soft Delete 제거)
+
+**현재부터 인재 상세 → 삭제**는 확인창 이후 인재의 DB 레코드를 직접 삭제합니다. 관련 접촉 이력, 분야 분류, 중복 검토, 메일 발송 시도 로그, 월간 점검 연결 로그도 함께 삭제합니다. 삭제 후 재발굴된 동일 인재는 기존 숨김 레코드에 막히지 않고 신규로 등록될 수 있습니다. **DB에서 삭제한 정보는 되돌릴 수 없으므로 백업하세요.**
+
+기존에 숨김 삭제되어 DB에 남아 있던 인재(예: ID 59)는 자동으로 지우지 않습니다. 다음은 기존 숨김 인재만 영구 삭제하는 **별도 1회 실행** 과정입니다.
+
+```powershell
+# 사내 Talent Pool 서버를 먼저 종료하고, 실제 DB 경로 확인
+echo $env:INTERNAL_DB_PATH
+# 환경변수 미설정인 기본 설치 기준: 현재 폴더의 internal_talents.db
+Copy-Item .\internal_talents.db .\internal_talents_backup_before_purge.db
+python purge_deleted.py             # 삭제 대상만 출력 (변경 없음)
+python purge_deleted.py --apply     # 확인 후에만 실행: 영구 삭제
+python app.py
+```
+
+`INTERNAL_DB_PATH`를 지정해 실행하는 환경이라면 반드시 **해당 경로의 실제 파일**을 백업해야 합니다. 사용 중인 DB와 백업 파일이 동일한지 확인한 뒤 실행하세요. 외부에서 이미 수신한 메일의 첨부, POP3 메일 원본, 회사 백업, 과거 DB 백업까지 삭제하는 기능은 아닙니다. 해당 보관 자료는 조직의 기록 보존·개인정보 정책에 따라 별도로 관리해야 합니다.
+
+과거 `incoming_batch` 기록에는 메일 배치의 수신 인원 등이 남지만 개인 후보 레코드는 저장하지 않습니다. 이미 수신한 **동일 배치 ID**를 다시 처리하지 않는 기존 수신 중복 방지 동작은 유지됩니다. 신규 발굴로 생성된 **새 배치 ID**는 정상 수신됩니다.

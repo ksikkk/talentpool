@@ -87,16 +87,43 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(result["email"],"contact@example.org")
         db.close()
 
-    def test_classification_and_soft_delete(self):
+    def test_classification_and_permanent_delete(self):
         db=database()
         edit_talent(db,1,{"classification":"HBM 핵심 설계"})
         self.assertEqual(get_talent(db,1)["classification"],"HBM 핵심 설계")
-        add_contact(db,1,"이메일","연락","보존할 이력","2026-11-18")
+        add_contact(db,1,"이메일","연락","삭제할 이력","2026-11-18")
         self.assertTrue(delete_talent(db,1))
-        self.assertIsNone(get_talent(db,1))
+        self.assertIsNone(db.execute("SELECT * FROM talent WHERE id=1").fetchone())
         self.assertEqual(list_talents(db),[])
-        self.assertEqual(len(contacts(db,1)),1)
+        self.assertEqual(len(contacts(db,1)),0)
+        self.assertEqual(db.execute("SELECT count(*) FROM talent_field WHERE talent_id=1").fetchone()[0],0)
         self.assertFalse(delete_talent(db,1))
+        db.close()
+
+    def test_reimport_after_permanent_delete_creates_new_talent(self):
+        from receiver import key_for
+        db=database()
+        original=get_talent(db,1)
+        person={"name":original["name"],"org":original["org"],"sources":original["sources"]}
+        identity=key_for(person)
+        db.execute("UPDATE talent SET identity_key=? WHERE id=1",(identity,))
+        db.commit()
+        self.assertTrue(delete_talent(db,1))
+        db.execute("""INSERT INTO talent(identity_key,name,org,sources_json,created_at,updated_at)
+            VALUES(?,?,?,?,?,?)""",(identity,"가상 인재","가상 연구소",
+            '["https://example.org"]',"2026-12-15","2026-12-15"))
+        db.commit()
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM talent").fetchone()[0],1)
+        db.close()
+
+    def test_historical_hidden_record_purge(self):
+        from management import hard_delete_talent
+        db=database()
+        db.execute("UPDATE talent SET deleted_at=? WHERE id=1",("2026-11-15",))
+        db.commit()
+        self.assertFalse(delete_talent(db,1))
+        self.assertTrue(hard_delete_talent(db,1,include_hidden=True))
+        self.assertIsNone(db.execute("SELECT * FROM talent WHERE id=1").fetchone())
         db.close()
 
     def test_mail_import_keeps_internal_notes(self):

@@ -144,10 +144,38 @@ def contacts(db,talent_id):
     return [dict(r) for r in db.execute(
         "SELECT * FROM contact_history WHERE talent_id=? ORDER BY contact_at DESC,id DESC LIMIT 300",(talent_id,))]
 
-def delete_talent(db, talent_id):
-    """Recoverable soft deletion, retaining history for authorized recovery."""
-    if not get_talent(db,talent_id):
+def hard_delete_talent(db, talent_id, *, include_hidden=False):
+    """Permanently delete one candidate and its associated internal records.
+
+    This is irreversible in the live SQLite database. The caller is responsible
+    for an operator confirmation/backup. Historical email and external backups
+    cannot be erased by deleting the database entry.
+    """
+    row=db.execute("SELECT id,name,org,deleted_at FROM talent WHERE id=?",(talent_id,)).fetchone()
+    if row is None or (row["deleted_at"] is not None and not include_hidden):
         return False
+    # Reconcile legacy schemas: optional tables may not exist in older DBs.
+    tables={r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     with db:
-        db.execute("UPDATE talent SET deleted_at=? WHERE id=? AND deleted_at IS NULL",(now(),talent_id))
+        if "contact_history" in tables:
+            db.execute("DELETE FROM contact_history WHERE talent_id=?",(talent_id,))
+        if "talent_field" in tables:
+            db.execute("DELETE FROM talent_field WHERE talent_id=?",(talent_id,))
+        if "duplicate_review" in tables:
+            db.execute("DELETE FROM duplicate_review WHERE matched_talent_id=? OR (name=? AND org=?)",
+                       (talent_id,row["name"],row["org"]))
+        for table in ("followup_notice","followup_send","direct_mail_send"):
+            if table in tables:
+                db.execute("DELETE FROM "+table+" WHERE talent_id=?",(talent_id,))
+        if "applied_refresh" in tables:
+            db.execute("DELETE FROM applied_refresh WHERE talent_id=?",(talent_id,))
+        if "pending_refresh" in tables:
+            db.execute("DELETE FROM pending_refresh WHERE candidate_name=? AND previous_org=?",
+                       (row["name"],row["org"]))
+        db.execute("DELETE FROM talent WHERE id=?",(talent_id,))
     return True
+
+
+def delete_talent(db, talent_id):
+    """Permanently delete a visible candidate, including contact and send logs."""
+    return hard_delete_talent(db,talent_id)

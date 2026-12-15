@@ -274,7 +274,7 @@ manageSave.onclick=async()=>{manageSave.disabled=true;try{
 const manageFooter=make("div","actions");manageFooter.append(manageSave,manageMessage);manageCard.append(manageFooter);
 actions.append(manageButton,historyButton,directMailButton,edit,save,cancelEdit,del);
 $("profileButtons").replaceChildren(actions,$("closeDetail"));root.append(message);editMode(false);
-del.onclick=async()=>{if(!confirm(t.name+" 인재를 삭제하시겠습니까?\\n삭제하면 목록에서 제외되며 접촉 이력은 복구를 위해 보존됩니다."))return;
+del.onclick=async()=>{if(!confirm(t.name+" 인재를 삭제하시겠습니까?\\n삭제 시 인재 정보·접촉 이력·메일 발송 기록이 DB에서 완전히 삭제되며 복구할 수 없습니다."))return;
  del.disabled=true;try{await api("/api/talents/"+id,{method:"DELETE",headers:{"X-Internal-Action":"1"}});clearDetail();await loadList(false)}catch(e){message.textContent="삭제 실패: "+e.message;del.disabled=false}};
 
 save.onclick=async()=>{save.disabled=true;message.textContent="";try{

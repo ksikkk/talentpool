@@ -35,4 +35,12 @@ def resolve(db,review_id,decision):
             for group in dict.fromkeys([*person.get("requested_fields",[]),person.get("requested_field","")]):
                 if group:db.execute("INSERT OR IGNORE INTO talent_field(talent_id,field) VALUES(?,?)",(tid,group))
         db.execute("UPDATE duplicate_review SET resolution=? WHERE id=?",(decision,review_id))
+        tables={r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "incoming_item" in tables:
+            db.execute("""UPDATE incoming_item SET outcome=?, talent_id=?,
+                reason=? WHERE review_id=?""",
+                ("updated" if decision=="same" else "created",
+                 row["matched_talent_id"] if decision=="same" else tid,
+                 "담당자 확인: 기존 인재" if decision=="same" else "담당자 확인: 별도 신규 등록",
+                 review_id))
     return True

@@ -133,67 +133,10 @@ def parse_mail(raw, secret, trusted_sender):
 
 def import_mail(db,raw,secret,trusted_sender):
     parsed=parse_mail(raw,secret,trusted_sender)
-    if parsed is None: return "ignored"
+    if parsed is None:return "ignored"
+    from import_reconcile import reconcile
     batch,people,message_id=parsed
-    now=datetime.now(timezone.utc).isoformat()
-    with db:
-        if db.execute("SELECT 1 FROM incoming_batch WHERE batch_id=?",(batch,)).fetchone():
-            return "duplicate"
-        columns={row["name"] for row in db.execute("PRAGMA table_info(talent)")}
-        curated_available="edited_fields_json" in columns
-        for p in people:
-            identity=key_for(p)
-            # Never silently merge names sharing an institutional affiliation.
-            # If a strong profile ID is reused with a different name, quarantine.
-            matched=db.execute("SELECT * FROM talent WHERE identity_key=?",(identity,)).fetchone()
-            existing=db.execute("SELECT * FROM talent WHERE deleted_at IS NULL AND name=? AND org=? LIMIT 15",
-                                (p["name"],p["org"])).fetchall() if "deleted_at" in columns else db.execute(
-                                "SELECT * FROM talent WHERE name=? AND org=? LIMIT 15",(p["name"],p["org"])).fetchall()
-            possible=[]
-            for old in existing + ([matched] if matched and all(old["id"]!=matched["id"] for old in existing) else []):
-                old_person={**dict(old),"sources":json.loads(old["sources_json"])}
-                tier,reason=compare_profiles(p,old_person)
-                if old["identity_key"]==identity and tier in ("confirmed_id","exact_record"):
-                    continue
-                if old["identity_key"]!=identity and tier=="distinct":
-                    continue
-                possible.append((old["id"],reason))
-            if possible:
-                for old_id,reason in possible:
-                    db.execute("""INSERT OR IGNORE INTO duplicate_review(
-                      batch_id,name,org,candidate_json,matched_talent_id,reason,created_at)
-                      VALUES(?,?,?,?,?,?,?)""",
-                      (batch,p["name"],p["org"],json.dumps(p,ensure_ascii=False),old_id,reason,now))
-                continue
-            db.execute("""INSERT OR IGNORE INTO talent(identity_key,name,org,headline,domain,location,summary,why_fit,sources_json,created_at,updated_at,requested_field,email,email_source)
-              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-              (identity,p["name"],p["org"],p["headline"],p["domain"],p["location"],p["summary"],
-               p["why_fit"],json.dumps(p["sources"],ensure_ascii=False),now,now,
-               p.get("requested_field",""),p.get("email",""),p.get("email_source","")))
-            row=db.execute("SELECT * FROM talent WHERE identity_key=?",(identity,)).fetchone()
-            protected=set(json.loads(row["edited_fields_json"] or "[]")) if curated_available else set()
-            new_values={"headline":p["headline"],"domain":p["domain"],"location":p["location"],
-                        "summary":p["summary"],"why_fit":p["why_fit"],
-                        "sources_json":json.dumps(p["sources"],ensure_ascii=False)}
-            new_values={k:v for k,v in new_values.items() if
-                        ("sources" if k=="sources_json" else k) not in protected}
-            if p.get("email") and not row["email"] and "email" not in protected:
-                new_values["email"]=p["email"]
-                new_values["email_source"]=p.get("email_source","")
-            if p.get("requested_field") and not row["requested_field"]:
-                new_values["requested_field"]=p["requested_field"]
-            fields=list(dict.fromkeys([*p.get("requested_fields",[]),p.get("requested_field","")]))
-            for field in fields:
-                if field.strip():
-                    db.execute("INSERT OR IGNORE INTO talent_field(talent_id,field) VALUES(?,?)",
-                               (row["id"],field.strip()))
-            new_values["updated_at"]=now
-            assignments=", ".join(k+"=?" for k in new_values)
-            db.execute("UPDATE talent SET "+assignments+" WHERE identity_key=?",
-                       [*new_values.values(),identity])
-        db.execute("INSERT INTO incoming_batch(batch_id,message_id,received_at,talent_count) VALUES(?,?,?,?)",
-                   (batch,message_id,now,len(people)))
-    return "imported"
+    return reconcile(db,batch,people,message_id)
 
 def poll_once():
     for name in ("POP3_USER","POP3_PASSWORD","HANDOFF_SECRET","TRUSTED_SENDER"):

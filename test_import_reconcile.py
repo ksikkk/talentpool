@@ -82,11 +82,13 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_historical_soft_deleted_key_cannot_swallow_reimport(self):
         p=person("Legacy","School","https://example.edu/a")
+        from import_reconcile import prepare
+        prepare(self.db)
         self.db.execute("""INSERT INTO talent(identity_key,name,org,headline,domain,location,summary,
             why_fit,sources_json,created_at,updated_at,deleted_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
             (hashlib.sha256("legacy|school".encode()).hexdigest(),"Legacy","School",
-             "Researcher","HBM","","","","[\\"https://example.edu/a\\"]",
+             "Researcher","HBM","","","",json.dumps(["https://example.edu/a"]),
              "2025-01-01","2025-01-01","2025-02-01"))
         self.db.commit()
         batch="1"*32

@@ -185,6 +185,10 @@ def reconcile(db,batch,people,message_id):
                         WHERE batch_id=? AND name=? AND org=? AND matched_talent_id=?""",
                         (batch,person["name"],person["org"],row["id"])).fetchone()
                     if not existing:raise RuntimeError("Unable to retain review candidate")
+                    stored=db.execute("SELECT candidate_json FROM duplicate_review WHERE id=?",
+                                      (existing["id"],)).fetchone()
+                    if json.loads(stored["candidate_json"])!=person:
+                        raise RuntimeError("Two distinct pending reviews share a legacy unique key")
                     review_id=existing["id"]
                 outcome,tid="review",None
             db.execute("""INSERT INTO incoming_item
@@ -204,14 +208,15 @@ def summaries(db,limit=20):
     rows=db.execute("""SELECT b.batch_id,b.received_at,b.talent_count,
         SUM(CASE WHEN i.outcome='created' THEN 1 ELSE 0 END) AS created,
         SUM(CASE WHEN i.outcome='updated' THEN 1 ELSE 0 END) AS updated,
-        SUM(CASE WHEN i.outcome='review' THEN 1 ELSE 0 END) AS review
+        SUM(CASE WHEN i.outcome='review' THEN 1 ELSE 0 END) AS review,
+        SUM(CASE WHEN i.outcome='deleted' THEN 1 ELSE 0 END) AS deleted
         FROM incoming_batch b LEFT JOIN incoming_item i ON i.batch_id=b.batch_id
         GROUP BY b.batch_id ORDER BY b.received_at DESC LIMIT ?""",(limit,)).fetchall()
     result=[]
     for r in rows:
         data=dict(r)
         # Historical batches before this change have no per-candidate tracking.
-        data["tracked"]=sum(data[k] or 0 for k in ("created","updated","review"))==data["talent_count"]
+        data["tracked"]=sum(data[k] or 0 for k in ("created","updated","review","deleted"))==data["talent_count"]
         result.append(data)
     return result
 

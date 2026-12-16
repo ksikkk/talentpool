@@ -52,7 +52,28 @@ def prepare(db):
     db.commit()
 
 
+_ORG_ALIASES={
+    "snu":"seoul national university",
+    "서울대":"seoul national university",
+    "서울대학교":"seoul national university",
+    "seoul national university":"seoul national university",
+    "kaist":"kaist",
+    "한국과학기술원":"kaist",
+    "korea advanced institute of science and technology":"kaist",
+    "postech":"postech",
+    "포항공대":"postech",
+    "포항공과대학교":"postech",
+    "pohang university of science and technology":"postech",
+    "mit":"massachusetts institute of technology",
+    "massachusetts institute of technology":"massachusetts institute of technology",
+}
+def _org_key(org):
+    return _ORG_ALIASES.get(norm(org),norm(org))
+
+
 def _verified_email(person):
+    if "email" in json.loads(person.get("edited_fields_json") or "[]"):
+        return ""
     mail=norm(person.get("email"))
     source=person.get("email_source") or ""
     urls=person.get("sources",[])
@@ -62,7 +83,7 @@ def _verified_email(person):
 def _classify(incoming,stored):
     """Conservative evidence tiers; names or institution alone never suffice."""
     same_name=bool(norm(incoming.get("name"))) and norm(incoming["name"])==norm(stored.get("name"))
-    same_org=norm(incoming.get("org"))==norm(stored.get("org"))
+    same_org=_org_key(incoming.get("org"))==_org_key(stored.get("org"))
     ai=profile_ids(incoming.get("sources",[]))
     bi=profile_ids(stored.get("sources",[]))
     # High-confidence individual identities: ORCID, Scholar, etc.

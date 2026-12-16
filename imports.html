@@ -32,7 +32,7 @@ async function load(){
  head.append(left);
  const nums=el("div",undefined,"numbers");
  if(entry.tracked){
- for(const [label,count,type] of [["신규 등록",entry.created,"good"],["기존 갱신",entry.updated,""],["중복 검토",entry.review,"warn"]])
+ for(const [label,count,type] of [["신규 등록",entry.created,"good"],["기존 갱신",entry.updated,""],["중복 검토",entry.review,"warn"],["이후 영구 삭제",entry.deleted||0,"warn"]])
  nums.append(el("span",label+" "+count+"명","pill "+type));
  }
  head.append(nums);box.append(head);
@@ -49,7 +49,7 @@ async function load(){
  for(const item of rows.items){
  const line=el("tr");
  for(const text of [item.position+1,item.name+" / "+item.org,
-  ({created:"신규 등록",updated:"기존 갱신",review:"중복 검토",resolved_existing:"동일 인물 확인",resolved_distinct:"별도 등록 완료"})[item.outcome]||item.outcome,
+  ({created:"신규 등록",updated:"기존 갱신",review:"중복 검토",resolved_existing:"동일 인물 확인",resolved_distinct:"별도 등록 완료",deleted:"영구 삭제됨"})[item.outcome]||item.outcome,
   item.reason||""])line.append(el("td",String(text)));
  tbody.append(line)
  }

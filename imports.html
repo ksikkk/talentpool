@@ -1,0 +1,66 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사외 인재 연계 현황</title>
+<style>
+:root{font:15px/1.5 system-ui,"Malgun Gothic",sans-serif;color:#1e3550;background:#f5f7fb}*{box-sizing:border-box}
+body{margin:0}header{padding:17px max(20px,calc((100vw - 1200px)/2));background:white;border-bottom:1px solid #dce6f0;display:flex;gap:20px;align-items:center}h1{font-size:21px;margin:0}a{color:#245d9d;text-decoration:none}
+main{max-width:1200px;margin:auto;padding:22px 18px}p,small{color:#687f98}
+article{background:white;border:1px solid #dde6f1;border-radius:14px;padding:19px;margin:12px 0;box-shadow:0 2px 9px #1a426009}
+.head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h2{font-size:16px;margin:0 0 7px}.numbers{display:flex;gap:8px;flex-wrap:wrap}
+.pill{border-radius:9px;background:#edf4ff;color:#2b5f95;padding:6px 10px;font-size:13px}
+.warn{background:#fff5dc;color:#856322}.good{background:#e7f5ed;color:#26734a}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}
+th,td{text-align:left;padding:9px;border-bottom:1px solid #e7edf4;vertical-align:top;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;background:#fff;border:1px solid #b9cce2;border-radius:8px;color:#2c6299;padding:7px 11px}
+details{margin-top:14px}
+</style></head><body><header><a href="/">← 인재 Pool</a><h1>사외 인재 연계 현황</h1></header>
+<main><p>사외 발굴 인재 메일 묶음별 신규 등록, 기존 인재 갱신, 신원 확인 대기 건수를 표시합니다. 동일 인물로 확인된 후보는 기존 인재를 갱신하며, 구별이 어려우면 중복 검토로 보냅니다.</p>
+<div id="list">수신 내역을 확인 중입니다.</div></main>
+<script>
+const root=document.getElementById("list");
+async function api(url){const r=await fetch(url,{credentials:"same-origin"});if(!r.ok)throw Error("조회 실패 "+r.status);return r.json()}
+function el(tag,content,cls){const x=document.createElement(tag);if(content!==undefined)x.textContent=content;if(cls)x.className=cls;return x}
+async function load(){
+ try{
+ const data=await api("/api/imports");
+ root.replaceChildren();
+ if(!data.items.length){root.append(el("p","아직 수신된 인재 연계 메일이 없습니다."));return}
+ for(const entry of data.items){
+ const box=el("article"),head=el("div",undefined,"head"),left=el("div");
+ left.append(el("h2",new Date(entry.received_at).toLocaleString("ko-KR")+" · 전달 "+entry.talent_count+"명"));
+ if(!entry.tracked)left.append(el("small","이전 버전 수신 건: 인재별 처리 내역은 기록되지 않았습니다."));
+ head.append(left);
+ const nums=el("div",undefined,"numbers");
+ if(entry.tracked){
+ for(const [label,count,type] of [["신규 등록",entry.created,"good"],["기존 갱신",entry.updated,""],["중복 검토",entry.review,"warn"]])
+ nums.append(el("span",label+" "+count+"명","pill "+type));
+ }
+ head.append(nums);box.append(head);
+ if(entry.tracked){
+ const detail=el("details"),summary=el("summary","인재별 처리 결과 펼치기");
+ const table=el("table"),thead=el("thead"),tr=el("tr");
+ for(const k of ["번호","이름 / 소속","처리","사유"])tr.append(el("th",k));
+ thead.append(tr);table.append(thead);
+ const tbody=el("tbody");table.append(tbody);
+ detail.append(summary,table);box.append(detail);
+ detail.addEventListener("toggle",async()=>{
+ if(!detail.open||tbody.dataset.loaded)return;
+ try{const rows=await api("/api/imports/"+entry.batch_id);
+ for(const item of rows.items){
+ const line=el("tr");
+ for(const text of [item.position+1,item.name+" / "+item.org,
+  ({created:"신규 등록",updated:"기존 갱신",review:"중복 검토",resolved_existing:"동일 인물 확인",resolved_distinct:"별도 등록 완료"})[item.outcome]||item.outcome,
+  item.reason||""])line.append(el("td",String(text)));
+ tbody.append(line)
+ }
+ tbody.dataset.loaded="1";
+ }catch(e){tbody.append(el("tr",e.message))}
+ });
+ if(entry.review){const p=el("p");const a=el("a","중복 검토 대상 확인");a.href="/duplicate-reviews";p.append(a);box.append(p)}
+ }
+ root.append(box)
+ }
+ }catch(e){root.replaceChildren(el("p",e.message))}
+}
+load();
+</script></body></html>

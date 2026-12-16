@@ -98,6 +98,27 @@ class ReconciliationTests(unittest.TestCase):
         self.assertIsNone(rows[-1]["deleted_at"])
         self.assertEqual(summaries(self.db)[0]["created"],1)
 
+    def test_korean_university_aliases_are_compared_without_silent_merging(self):
+        a=person("연구자","서울대학교","https://example.edu/one")
+        b=person("연구자","SNU","https://example.edu/two")
+        import_mail(self.db,message([a],"3"*32),SECRET,SENDER)
+        import_mail(self.db,message([b],"4"*32),SECRET,SENDER)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM talent").fetchone()[0],1)
+        self.assertEqual(summaries(self.db)[0]["review"],1)
+        self.assertEqual(len(pending(self.db)),1)
+
+    def test_six_imported_reports_are_separate_from_strong_existing_identity(self):
+        already=person("Existing","Old Lab","https://orcid.org/0000-0001-1234-567X")
+        import_mail(self.db,message([already],"5"*32),SECRET,SENDER)
+        people=[person("New "+str(i),"University","https://example.edu/"+str(i))
+                for i in range(5)]
+        people.append(person("Existing","New Lab","https://orcid.org/0000-0001-1234-567X"))
+        batch="6"*32
+        import_mail(self.db,message(people,batch),SECRET,SENDER)
+        result=summaries(self.db)[0]
+        self.assertEqual((result["talent_count"],result["created"],result["updated"],result["review"]),(6,5,1,0))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM talent").fetchone()[0],6)
+
     def test_repeated_batch_is_idempotent_and_auditable(self):
         p=person("Researcher","School","https://example.edu/a")
         batch="2"*32

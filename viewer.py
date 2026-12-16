@@ -326,3 +326,26 @@ def general_mail_send(changes:dict=Body(...),_=Depends(write_guard)):
         try:return send(db,changes["talent_id"],changes)
         except ValueError as exc:raise HTTPException(422,str(exc)) from None
     finally:db.close()
+
+@app.get("/imports",response_class=HTMLResponse)
+def import_report_page(_=Depends(guard)):
+    return Path(__file__).with_name("imports.html").read_text(encoding="utf-8")
+
+
+@app.get("/api/imports")
+def import_report(_=Depends(guard)):
+    from import_reconcile import summaries
+    db=database()
+    try:return {"items":summaries(db,limit=30)}
+    finally:db.close()
+
+
+@app.get("/api/imports/{batch_id}")
+def import_report_detail(batch_id:str,_=Depends(guard)):
+    from import_reconcile import batch_items
+    import re
+    if not re.fullmatch("[0-9a-f]{32}",batch_id):
+        raise HTTPException(422,"Invalid batch")
+    db=database()
+    try:return {"items":batch_items(db,batch_id)}
+    finally:db.close()

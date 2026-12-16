@@ -167,6 +167,12 @@ def hard_delete_talent(db, talent_id, *, include_hidden=False):
         for table in ("followup_notice","followup_send","direct_mail_send"):
             if table in tables:
                 db.execute("DELETE FROM "+table+" WHERE talent_id=?",(talent_id,))
+        if "incoming_item" in tables:
+            # Preserve only an anonymous aggregate of the old handoff,
+            # never retain the permanently deleted profile or its name.
+            db.execute("""UPDATE incoming_item SET name='삭제됨',org='삭제됨',
+                talent_id=NULL,review_id=NULL,outcome='deleted',reason=''
+                WHERE talent_id=?""",(talent_id,))
         if "applied_refresh" in tables:
             db.execute("DELETE FROM applied_refresh WHERE talent_id=?",(talent_id,))
         if "pending_refresh" in tables:
